@@ -77,6 +77,7 @@ flowchart LR
 
 ## 3. Карта DDD
 
+
 **Ubiquitous Language** — в коде те же слова, что у заказчика:
 
 | Термин | Тип в коде |
@@ -87,6 +88,138 @@ flowchart LR
 | оценка | `Evaluation` |
 | ведомость | `Statement` |
 | итог | `FinalGrade` |
+
+```mermaid
+classDiagram
+direction LR
+
+class Student {
+    <<Entity, агрегат>>
+    -id StudentID
+    -name FullName
+    +Rename(FullName)
+}
+
+class Rubric {
+    <<Aggregate Root>>
+    -title string
+    -criteria List~Criterion~
+    +AddCriterion(id, name, MaxScore, Weight) Criterion
+    +RemoveCriterion(id)
+    +RequireCriterion(id) Criterion
+}
+class Criterion {
+    <<Entity>>
+    -id CriterionID
+    -name string
+    -maxScore MaxScore
+    -weight Weight
+    +CheckScore(Score)
+}
+
+class Statement {
+    <<Aggregate Root>>
+    -evaluations List~Evaluation~
+    +Grade(rubric, id, studentID, criterionID, Score, Comment, at) Evaluation
+    +Correct(rubric, id, Score, Comment, at) Evaluation
+    +Cancel(id)
+    +EvaluationsOf(studentID) List~Evaluation~
+    +RemoveAllOf(studentID)
+    +HasEvaluationsFor(criterionID) bool
+}
+class Evaluation {
+    <<Entity>>
+    -id EvaluationID
+    -studentID StudentID
+    -criterionID CriterionID
+    -score Score
+    -comment Comment
+    -gradedAt time
+}
+class EvaluationFactory {
+    <<GoF Factory>>
+    +Create(rubric, id, studentID, criterionID, Score, Comment, at) Evaluation
+}
+
+class FinalGradeCalculator {
+    <<Domain Service>>
+    -strategy ScoringStrategy
+    +Calculate(studentID, rubric, evaluations) FinalGrade
+}
+class ScoringStrategy {
+    <<interface, GoF Strategy>>
+    +Compute(List~CriterionResult~) Percent
+    +GetName() string
+}
+class WeightedAverageStrategy {
+    неоценённый = 0
+}
+class GradedOnlyStrategy {
+    только оценённые
+}
+class RoundingStrategy {
+    <<GoF Decorator>>
+    -inner ScoringStrategy
+    -decimals int
+}
+
+class FinalGrade {
+    <<Value Object>>
+    -percent Percent
+    -breakdown List~CriterionResult~
+    -gradedCount int
+    -totalCriteria int
+}
+class CriterionResult {
+    <<Value Object>>
+    -score Score
+    -graded bool
+    -maxScore MaxScore
+    -weight Weight
+}
+class ValueObjects {
+    <<Value Objects>>
+    Score ≥ 0
+    MaxScore > 0
+    Weight > 0
+    Percent 0..100
+    FullName фамилия, имя, [отчество]
+    Comment ≤ 500 символов
+    StudentID, CriterionID, EvaluationID
+}
+
+class StudentRepository {
+    <<Port>>
+}
+class RubricRepository {
+    <<Port>>
+}
+class StatementRepository {
+    <<Port>>
+}
+
+Rubric "1" *-- "0..*" Criterion
+Statement "1" *-- "0..*" Evaluation
+Statement --> EvaluationFactory : создаёт оценки через
+EvaluationFactory ..> Rubric : RequireCriterion
+EvaluationFactory ..> Criterion : CheckScore
+Evaluation ..> Student : ссылка по id
+Evaluation ..> Criterion : ссылка по id
+
+FinalGradeCalculator --> ScoringStrategy
+FinalGradeCalculator ..> FinalGrade : возвращает
+FinalGrade *-- CriterionResult
+ScoringStrategy <|.. WeightedAverageStrategy
+ScoringStrategy <|.. GradedOnlyStrategy
+ScoringStrategy <|.. RoundingStrategy
+RoundingStrategy o-- ScoringStrategy : оборачивает
+
+StudentRepository ..> Student
+RubricRepository ..> Rubric
+StatementRepository ..> Statement
+```
+
+Три агрегата — `Student`, `Rubric`, `Statement` — связаны только по id. Геттеры на схеме опущены, чтобы она оставалась читаемой; рамка `ValueObjects` — сводка мелких VO, а не отдельный класс в коде.
 
 **Агрегаты** (ссылки между ними только по id):
 - `Student` — отдельный агрегат-справочник.
@@ -110,6 +243,35 @@ flowchart LR
 | нельзя удалить критерий, по которому есть оценки | `RubricUseCase.RemoveCriterion` (правило на стыке агрегатов) |
 | оценку ставят только существующему студенту | `GradingUseCase` (правило на стыке агрегатов) |
 | итог согласован с текущими оценками | `FinalGradeCalculator` (Domain Service) |
+
+Путь команды `grade set S1 C1 8` — видно, на каком шаге ловится каждое нарушение правил:
+
+```mermaid
+sequenceDiagram
+    participant C as Console
+    participant F as PosFacade
+    participant U as GradingUseCase
+    participant R as Репозитории
+    participant S as Statement
+    participant EF as EvaluationFactory
+    participant RB as Rubric
+
+    C->>F: SetGrade("S1", "C1", 8, "")
+    F->>U: Set(...)
+    U->>R: FindByID(S1) — студент существует?
+    U->>U: NewScore(8), NewComment("") — балл ≥ 0?
+    U->>R: загрузить рубрикатор и ведомость
+    U->>S: Grade(rubric, E1, S1, C1, score, comment, now)
+    S->>S: нет ли уже оценки (S1, C1)?
+    S->>EF: Create(...)
+    EF->>RB: RequireCriterion(C1) — критерий в рубрикаторе?
+    EF->>EF: criterion.CheckScore(score) — балл ≤ максимума?
+    EF-->>S: Evaluation
+    S-->>U: Evaluation
+    U->>R: Save(statement)
+    U-->>F: EvaluationDTO
+    F-->>C: EvaluationDTO → вывод
+```
 
 **Repository (порты):** `StudentRepository`, `RubricRepository`, `StatementRepository` объявлены в `domain`, реализованы в `infrastructure/memory`.
 
@@ -194,5 +356,6 @@ go test -coverpkg=./... -coverprofile=cover.out ./...
 **Чем помогал ИИ:**
 - написал тестовые файлы;
 - помогал писать README;
+- помогал писать код для UML схем
 - проверял код: находил ошибки сборки и несоответствия после моих переименований;
 - объяснял тонкости работы Go (срезы, интерфейсы, `defer`, получатели методов, сравнение с C++) и принципы использованных паттернов.
