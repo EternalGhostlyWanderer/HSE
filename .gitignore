@@ -16,3 +16,4 @@ dist/
 /react/hse_react/
 /react/sem/
 /react/draft/
+/react/**/*.pdf
