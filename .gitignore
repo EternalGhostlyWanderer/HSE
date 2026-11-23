@@ -1,9 +1,18 @@
 # выкладываю только перечисленные папки
 /*
 !/.gitignore
+!/.github/
 !/kpo/
+!/react/
 
 # мусор внутри разрешённых папок
 .idea/
+.vscode/
 out/
 *.exe
+node_modules/
+dist/
+.DS_Store
+/react/hse_react/
+/react/sem/
+/react/draft/
