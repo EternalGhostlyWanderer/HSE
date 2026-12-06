@@ -1,0 +1,71 @@
+# ВышBuild: «docker compose up» поднимает всю систему. Наружу открыт только gateway (порт 8080);
+# storage и analysis доступны лишь внутри сети compose — клиент ходит к ним только через шлюз.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Две базы и две роли: у storage и analysis общего только сервер, но не данные.
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      # Только для интеграционных тестов с хоста; 5433, чтобы не спорить с локальным PostgreSQL.
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  storage:
+    build:
+      context: .
+      dockerfile: storage/Dockerfile
+    environment:
+      DB: postgres
+      DATABASE_URL: postgres://storage:storage@postgres:5432/storage?sslmode=disable
+      MAX_UPLOAD_MB: "20"
+    volumes:
+      - storage-files:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  analysis:
+    build:
+      context: .
+      dockerfile: analysis/Dockerfile
+    environment:
+      DB: postgres
+      DATABASE_URL: postgres://analysis:analysis@postgres:5432/analysis?sslmode=disable
+      STORAGE_URL: http://storage:8081
+      STORAGE_TIMEOUT: 10s
+      MAX_UPLOAD_MB: "20"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      STORAGE_URL: http://storage:8081
+      ANALYSIS_URL: http://analysis:8082
+      STORAGE_TIMEOUT: 10s
+      ANALYSIS_TIMEOUT: 30s
+      MAX_UPLOAD_MB: "20"
+    ports:
+      - "8080:8080"
+    # Порядок старта, но не готовность: шлюз обязан жить и внятно отвечать, даже если соседи лежат.
+    depends_on:
+      - storage
+      - analysis
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  storage-files:

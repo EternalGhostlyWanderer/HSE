@@ -1,0 +1,299 @@
+openapi: 3.0.3
+info:
+  title: ВышBuild — проверка сдач «на сборку»
+  version: 1.0.0
+  description: |
+    Публичный API шлюза. Клиент ходит только сюда; storage и analysis спрятаны за шлюзом.
+
+    Сценарий сдачи синхронный: gateway → storage (сохранить файл) → analysis (проверить) → ответ.
+    Если сосед недоступен, ответ — 503 с понятным текстом и полем `service`, где видно, кто упал.
+    «Если зелёное — можно спать».
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Студент
+    description: Сдать работу и посмотреть результат
+  - name: Преподаватель
+    description: Сводка по заданию
+  - name: Визуализация
+    description: Карточка билда, табло задания и бейдж
+  - name: Мониторинг
+paths:
+  /submissions:
+    post:
+      tags: [Студент]
+      summary: Сдать работу на проверку
+      description: |
+        Сохраняет файл, синхронно запускает проверку и возвращает сдачу с отчётом.
+        Поддерживаются zip, tar.gz и одиночный исходный файл. Неудачная проверка — это 201 с
+        `report.success = false`, а не ошибка: работа сдана, но билд красный.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [student_id, assignment_id, file]
+              properties:
+                student_id:
+                  type: string
+                  description: Логин ВШЭ (инициалы имени и отчества + фамилия латиницей) или почта с ним
+                  example: aaivanova@edu.hse.ru
+                assignment_id:
+                  type: string
+                  description: Код задания — латиница, цифры, «-», «_», «.», до 32 символов
+                  example: dz-3
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Сдача принята и проверена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Submission" }
+        "400":
+          description: Неверные данные формы (логин, задание, нет файла)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error:
+                  code: invalid_student_id
+                  message: "неверный логин студента: «Анна Иванова»"
+                  hint: Укажите логин ВШЭ (aaivanova — инициалы имени и отчества и фамилия латиницей) или почту aaivanova@edu.hse.ru
+                  service: analysis
+        "409":
+          description: Та же работа уже сдаётся в соседнем запросе
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: Файл больше лимита (по умолчанию 20 МБ)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Сервис хранения или проверки недоступен; сдача не принята, файл не остался
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error:
+                  code: analysis_unavailable
+                  message: Сервис проверки недоступен
+                  hint: Повторите попытку через минуту; если ошибка не проходит, сервис упал — сообщите ассистенту
+                  service: analysis
+        "504":
+          description: Сосед не ответил вовремя; исход неизвестен — проверьте сводку, прежде чем сдавать снова
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /submissions/{id}:
+    get:
+      tags: [Студент]
+      summary: Сдача с отчётом
+      parameters: [ { $ref: "#/components/parameters/SubmissionID" } ]
+      responses:
+        "200":
+          description: Сдача найдена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Submission" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /submissions/{id}/file:
+    get:
+      tags: [Преподаватель]
+      summary: Скачать исходник сдачи
+      parameters: [ { $ref: "#/components/parameters/SubmissionID" } ]
+      responses:
+        "200":
+          description: Файл в том виде, в каком его прислали
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /assignments/{id}/reports:
+    get:
+      tags: [Преподаватель]
+      summary: Сводка по заданию
+      description: |
+        Все сдачи по заданию (новые сверху) и итог каждого студента: засчитывается последняя попытка,
+        `ever_passed` показывает, был ли зелёный билд хоть раз. Задание без сдач — пустая сводка.
+      parameters: [ { $ref: "#/components/parameters/AssignmentID" } ]
+      responses:
+        "200":
+          description: Сводка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssignmentSummary" }
+        "400":
+          description: Неверный код задания
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /submissions/{id}/card:
+    get:
+      tags: [Визуализация]
+      summary: Карточка билда (HTML)
+      parameters: [ { $ref: "#/components/parameters/SubmissionID" } ]
+      responses:
+        "200":
+          description: Зелёная или красная карточка со всеми проверками
+          content:
+            text/html:
+              schema: { type: string }
+        "404":
+          description: Страница ошибки
+          content:
+            text/html:
+              schema: { type: string }
+  /submissions/{id}/badge.svg:
+    get:
+      tags: [Визуализация]
+      summary: Бейдж «ВышBuild | passed» (SVG)
+      parameters: [ { $ref: "#/components/parameters/SubmissionID" } ]
+      responses:
+        "200":
+          description: SVG-бейдж, как у GitHub Actions
+          content:
+            image/svg+xml:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /assignments/{id}/board:
+    get:
+      tags: [Визуализация]
+      summary: Табло задания (HTML)
+      parameters: [ { $ref: "#/components/parameters/AssignmentID" } ]
+      responses:
+        "200":
+          description: Счётчики и таблица студентов с последней попыткой
+          content:
+            text/html:
+              schema: { type: string }
+  /health:
+    get:
+      tags: [Мониторинг]
+      summary: Состояние шлюза и соседей
+      description: Шлюз всегда отвечает 200, если жив сам; недоступные соседи видны в `services`.
+      responses:
+        "200":
+          description: Состояние
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+components:
+  parameters:
+    SubmissionID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: sub_3f9a1c2b4d5e6f70
+    AssignmentID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: dz-3
+  responses:
+    NotFound:
+      description: Не найдено
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Сосед недоступен
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: storage_unavailable }
+            message: { type: string, example: Сервис хранения файлов недоступен }
+            hint: { type: string, example: Повторите попытку через минуту }
+            service:
+              type: string
+              enum: [gateway, storage, analysis]
+              description: Какой сервис не справился
+    Check:
+      type: object
+      properties:
+        rule:
+          type: string
+          enum: [not_empty, readable, has_sources, build_file, entry_point, syntax, readme, no_junk]
+        verdict:
+          type: string
+          enum: [passed, warning, failed]
+        message: { type: string, example: "Точка входа: dz3/main.go" }
+    Report:
+      type: object
+      properties:
+        status: { type: string, enum: [passed, failed] }
+        success: { type: boolean, description: Флаг «успешная проверка» — true только без проваленных проверок }
+        language: { type: string, example: Go }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/Check" }
+    ArtifactRef:
+      type: object
+      properties:
+        id: { type: string, example: art_9c41d7e2a0b3f581 }
+        name: { type: string, example: dz3.zip }
+        size: { type: integer, format: int64, example: 2048 }
+        sha256: { type: string, example: 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 }
+    Submission:
+      type: object
+      properties:
+        id: { type: string, example: sub_3f9a1c2b4d5e6f70 }
+        student_id: { type: string, example: aaivanova }
+        assignment_id: { type: string, example: dz-3 }
+        attempt: { type: integer, example: 1 }
+        submitted_at: { type: string, format: date-time }
+        artifact: { $ref: "#/components/schemas/ArtifactRef" }
+        report: { $ref: "#/components/schemas/Report" }
+        links:
+          type: object
+          properties:
+            self: { type: string, example: /submissions/sub_3f9a1c2b4d5e6f70 }
+            card: { type: string, example: /submissions/sub_3f9a1c2b4d5e6f70/card }
+            badge: { type: string, example: /submissions/sub_3f9a1c2b4d5e6f70/badge.svg }
+            file: { type: string, example: /submissions/sub_3f9a1c2b4d5e6f70/file }
+            board: { type: string, example: /assignments/dz-3/board }
+    StudentSummary:
+      type: object
+      properties:
+        student_id: { type: string, example: aaivanova }
+        attempts: { type: integer, example: 2 }
+        ever_passed: { type: boolean }
+        latest: { $ref: "#/components/schemas/Submission" }
+    AssignmentSummary:
+      type: object
+      properties:
+        assignment_id: { type: string, example: dz-3 }
+        total: { type: integer, example: 5 }
+        passed: { type: integer, example: 2 }
+        failed: { type: integer, example: 3 }
+        students_passed: { type: integer, description: Студентов, у которых последняя попытка зелёная, example: 1 }
+        students:
+          type: array
+          items: { $ref: "#/components/schemas/StudentSummary" }
+        submissions:
+          type: array
+          items: { $ref: "#/components/schemas/Submission" }
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        services:
+          type: object
+          additionalProperties: { type: string }
+          example: { gateway: ok, storage: ok, analysis: Сервис проверки недоступен }

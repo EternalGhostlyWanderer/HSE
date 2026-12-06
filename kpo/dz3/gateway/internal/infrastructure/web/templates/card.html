@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Билд {{.StudentID}} · {{.AssignmentID}} — ВышBuild</title>
+  {{template "style"}}
+</head>
+<body>
+<main>
+  <header class="banner {{if .Report.Success}}ok{{else}}fail{{end}}">
+    <div class="status">{{if .Report.Success}}✔ Собирается{{else}}✖ Не собирается{{end}}</div>
+    <div class="slogan">{{if .Report.Success}}Если зелёное — можно спать{{else}}Пока не спим: есть что починить{{end}}</div>
+  </header>
+  <div class="content">
+    <dl class="meta">
+      <dt>Студент</dt><dd>{{.StudentID}}</dd>
+      <dt>Задание</dt><dd><a href="/assignments/{{.AssignmentID}}/board">{{.AssignmentID}}</a></dd>
+      <dt>Попытка</dt><dd>№{{.Attempt}}</dd>
+      <dt>Сдано</dt><dd>{{formatTime .SubmittedAt}}</dd>
+      <dt>Файл</dt><dd><a href="/submissions/{{.ID}}/file">{{.Artifact.Name}}</a> · {{formatSize .Artifact.Size}} · SHA-256 {{shortSHA .Artifact.SHA256}}…</dd>
+      <dt>Язык</dt><dd>{{.Report.Language}}</dd>
+    </dl>
+    <h2>Проверки</h2>
+    <ul class="checks">
+      {{range .Report.Checks}}
+      <li class="{{.Verdict}}"><span class="icon">{{verdictIcon .Verdict}}</span><code>{{.Rule}}</code>{{.Message}}</li>
+      {{end}}
+    </ul>
+  </div>
+  <footer>
+    <img src="/submissions/{{.ID}}/badge.svg" alt="статус билда">
+    <a href="/submissions/{{.ID}}">JSON</a>
+    <span>id сдачи: {{.ID}}</span>
+  </footer>
+</main>
+</body>
+</html>

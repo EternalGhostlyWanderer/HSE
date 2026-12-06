@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Ошибка — ВышBuild</title>
+  {{template "style"}}
+</head>
+<body>
+<main>
+  <header class="banner fail">
+    <div class="status">Ошибка: {{.Message}}</div>
+    {{if .Hint}}<div class="slogan">Подсказка: {{.Hint}}</div>{{end}}
+  </header>
+  <footer>
+    <span>код: <code>{{.Code}}</code></span>
+    {{if .Service}}<span>сервис: <code>{{.Service}}</code></span>{{end}}
+  </footer>
+</main>
+</body>
+</html>

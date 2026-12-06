@@ -1,0 +1,11 @@
+.git
+.idea
+.vscode
+out
+data
+cover.out
+*.exe
+samples
+README.md
+api/*.json
+docs

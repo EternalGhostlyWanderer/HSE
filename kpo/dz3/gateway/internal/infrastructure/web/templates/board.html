@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Задание {{.AssignmentID}} — ВышBuild</title>
+  {{template "style"}}
+</head>
+<body>
+<main>
+  <div class="content">
+    <h1 style="margin-top: 16px">Задание {{.AssignmentID}}</h1>
+    <div class="stats">
+      <div><b>{{.Total}}</b>сдач всего</div>
+      <div class="ok"><b>{{.Passed}}</b>зелёных</div>
+      <div class="fail"><b>{{.Failed}}</b>красных</div>
+      <div><b>{{.StudentsPassed}} из {{len .Students}}</b>студентов с зачтённой сдачей</div>
+    </div>
+    {{if .Students}}
+    <table>
+      <thead>
+      <tr><th>Студент</th><th>Последняя попытка</th><th>Статус</th><th>Язык</th><th>Сдано</th><th>Попыток</th><th>Был зелёный</th></tr>
+      </thead>
+      <tbody>
+      {{range .Students}}
+      <tr>
+        <td>{{.StudentID}}</td>
+        <td><a href="/submissions/{{.Latest.ID}}/card">№{{.Latest.Attempt}}</a></td>
+        <td><span class="pill {{.Latest.Report.Status}}">{{if .Latest.Report.Success}}✔ passed{{else}}✖ failed{{end}}</span></td>
+        <td>{{.Latest.Report.Language}}</td>
+        <td>{{formatTime .Latest.SubmittedAt}}</td>
+        <td>{{.Attempts}}</td>
+        <td>{{if .EverPassed}}да{{else}}нет{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="empty">По этому заданию ещё никто не сдавал.</p>
+    {{end}}
+  </div>
+  <footer>
+    <span>Засчитывается последняя попытка.</span>
+    <a href="/assignments/{{.AssignmentID}}/reports">JSON</a>
+  </footer>
+</main>
+</body>
+</html>

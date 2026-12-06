@@ -1,0 +1,1072 @@
+{
+  "info": {
+    "name": "ВышBuild — ДЗ №3",
+    "description": "Сквозной сценарий из условия: сдачи, неверные запросы, сводка, визуализация, сбои.\n\nПапки 1–5 запускаются подряд через Run collection на чистой базе. Папка 6 — вручную, перед каждым запросом остановите нужный сервис (см. описание запроса).\n\nФайлы берутся из samples/: в Postman укажите корень проекта как Working directory (Settings → General), в Newman — флаг --working-dir.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "assignment",
+      "value": "dz-3"
+    },
+    {
+      "key": "submissionId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Студент: сдачи",
+      "item": [
+        {
+          "name": "Зелёный Go-проект",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Сдача → хранение → проверка. Ожидается зелёный билд: go.mod, package main, синтаксис разобран go/parser.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = true\", function () { pm.expect(pm.response.json().report.success).to.eql(true); });",
+                  "pm.test(\"report.language = \\\"Go\\\"\", function () { pm.expect(pm.response.json().report.language).to.eql(\"Go\"); });",
+                  "pm.test(\"attempt = 1\", function () { pm.expect(pm.response.json().attempt).to.eql(1); });",
+                  "pm.collectionVariables.set(\"submissionId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "C++ в tar.gz",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "CMakeLists.txt и int main( — зелёный билд.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "eeorlova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-cpp.tar.gz"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = true\", function () { pm.expect(pm.response.json().report.success).to.eql(true); });",
+                  "pm.test(\"report.language = \\\"C/C++\\\"\", function () { pm.expect(pm.response.json().report.language).to.eql(\"C/C++\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вторая попытка с почты, синтаксическая ошибка",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Почта приводится к логину, поэтому это попытка №2 того же студента. Красный билд: go/parser нашёл ошибку.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova@edu.hse.ru",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/broken-syntax-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = false\", function () { pm.expect(pm.response.json().report.success).to.eql(false); });",
+                  "pm.test(\"attempt = 2\", function () { pm.expect(pm.response.json().attempt).to.eql(2); });",
+                  "pm.test(\"student_id = \\\"aaivanova\\\"\", function () { pm.expect(pm.response.json().student_id).to.eql(\"aaivanova\"); });",
+                  "pm.test(\"Провалено правило syntax\", function () { var failed = pm.response.json().report.checks.filter(function (c) { return c.verdict === \"failed\"; }); pm.expect(failed[0].rule).to.eql(\"syntax\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Пустой файл (0 байт)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Самая простая эвристика из условия: файл 0 КБ не собирается.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "bbpetrov",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/empty.txt"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = false\", function () { pm.expect(pm.response.json().report.success).to.eql(false); });",
+                  "pm.test(\"Провалено правило not_empty\", function () { var failed = pm.response.json().report.checks.filter(function (c) { return c.verdict === \"failed\"; }); pm.expect(failed[0].rule).to.eql(\"not_empty\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Архив из одного README",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Случай из условия: в архиве нет кода.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "bbpetrov",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/readme-only.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = false\", function () { pm.expect(pm.response.json().report.success).to.eql(false); });",
+                  "pm.test(\"attempt = 2\", function () { pm.expect(pm.response.json().attempt).to.eql(2); });",
+                  "pm.test(\"Провалено правило has_sources\", function () { var failed = pm.response.json().report.checks.filter(function (c) { return c.verdict === \"failed\"; }); pm.expect(failed[0].rule).to.eql(\"has_sources\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Битый zip",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Архив оборвался при отправке — красный билд, а не 500.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "vvsidorov",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/broken.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = false\", function () { pm.expect(pm.response.json().report.success).to.eql(false); });",
+                  "pm.test(\"Провалено правило readable\", function () { var failed = pm.response.json().report.checks.filter(function (c) { return c.verdict === \"failed\"; }); pm.expect(failed[0].rule).to.eql(\"readable\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Java без main",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "pom.xml есть, но нет public static void main.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "ggkuznetsova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/no-main-java.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = false\", function () { pm.expect(pm.response.json().report.success).to.eql(false); });",
+                  "pm.test(\"report.language = \\\"Java\\\"\", function () { pm.expect(pm.response.json().report.language).to.eql(\"Java\"); });",
+                  "pm.test(\"Провалено правило entry_point\", function () { var failed = pm.response.json().report.checks.filter(function (c) { return c.verdict === \"failed\"; }); pm.expect(failed[0].rule).to.eql(\"entry_point\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Один файл на Python",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Не архив, а одиночный исходник; без requirements.txt — только замечание.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "ddsmirnov",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/hello.py"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"report.success = true\", function () { pm.expect(pm.response.json().report.success).to.eql(true); });",
+                  "pm.test(\"report.language = \\\"Python\\\"\", function () { pm.expect(pm.response.json().report.language).to.eql(\"Python\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Защита инвариантов",
+      "item": [
+        {
+          "name": "Логин кириллицей",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Правило логина знает analysis; файл, уже сохранённый в storage, шлюз удаляет (компенсация).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "Анна Иванова",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"error.code = \\\"invalid_student_id\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"invalid_student_id\"); });",
+                  "pm.test(\"error.service = \\\"analysis\\\"\", function () { pm.expect(pm.response.json().error.service).to.eql(\"analysis\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Почта не ВШЭ",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Принимаются только домены edu.hse.ru и hse.ru.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova@gmail.com",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"error.code = \\\"invalid_student_id\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"invalid_student_id\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Неверный код задания",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Код задания попадает в URL, поэтому только латиница, цифры, «-», «_», «.».",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "ДЗ 3",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"error.code = \\\"invalid_assignment_id\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"invalid_assignment_id\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Нет файла",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Без файла сдавать нечего.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"error.code = \\\"file_missing\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"file_missing\"); });",
+                  "pm.test(\"error.service = \\\"gateway\\\"\", function () { pm.expect(pm.response.json().error.service).to.eql(\"gateway\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Нет student_id",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Шлюз проверяет только наличие полей; формат — дело analysis.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"error.code = \\\"missing_field\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"missing_field\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Несуществующая сдача",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/submissions/sub_0000000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "sub_0000000000000000"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"error.code = \\\"submission_not_found\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"submission_not_found\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Не тот метод",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}"
+              ]
+            },
+            "description": "Удалять сдачи через API нельзя."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 405\", function () { pm.response.to.have.status(405); });",
+                  "pm.test(\"error.code = \\\"method_not_allowed\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"method_not_allowed\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Преподаватель",
+      "item": [
+        {
+          "name": "Сдача с отчётом",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"report.success = true\", function () { pm.expect(pm.response.json().report.success).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сводка по заданию",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/assignments/{{assignment}}/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assignments",
+                "{{assignment}}",
+                "reports"
+              ]
+            },
+            "description": "Засчитывается последняя попытка: у aaivanova она красная, хотя первая была зелёной (ever_passed = true). Числа — для чистой базы."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"total = 8\", function () { pm.expect(pm.response.json().total).to.eql(8); });",
+                  "pm.test(\"passed = 3\", function () { pm.expect(pm.response.json().passed).to.eql(3); });",
+                  "pm.test(\"failed = 5\", function () { pm.expect(pm.response.json().failed).to.eql(5); });",
+                  "pm.test(\"students_passed = 2\", function () { pm.expect(pm.response.json().students_passed).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Скачать исходник",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}",
+                "file"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Заголовок Content-Disposition\", function () { pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"ok-go.zip\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Визуализация",
+      "item": [
+        {
+          "name": "Карточка билда (HTML)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}/card",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}",
+                "card"
+              ]
+            },
+            "description": "Откройте в браузере: http://localhost:8080/submissions/{id}/card"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"В ответе есть «Собирается»\", function () { pm.expect(pm.response.text()).to.include(\"Собирается\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Бейдж (SVG)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}/badge.svg",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}",
+                "badge.svg"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"В ответе есть «passed»\", function () { pm.expect(pm.response.text()).to.include(\"passed\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Табло задания (HTML)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/assignments/{{assignment}}/board",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assignments",
+                "{{assignment}}",
+                "board"
+              ]
+            },
+            "description": "Откройте в браузере: http://localhost:8080/assignments/dz-3/board"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"В ответе есть «Задание dz-3»\", function () { pm.expect(pm.response.text()).to.include(\"Задание dz-3\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Мониторинг",
+      "item": [
+        {
+          "name": "Состояние системы",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"status = \\\"ok\\\"\", function () { pm.expect(pm.response.json().status).to.eql(\"ok\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Сбои (вручную)",
+      "item": [
+        {
+          "name": "Сдача при остановленном analysis",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Перед запуском: docker compose stop analysis. Ожидается 503 с понятным текстом, а файл в storage не остаётся. После: docker compose start analysis.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 503\", function () { pm.response.to.have.status(503); });",
+                  "pm.test(\"error.code = \\\"analysis_unavailable\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"analysis_unavailable\"); });",
+                  "pm.test(\"error.service = \\\"analysis\\\"\", function () { pm.expect(pm.response.json().error.service).to.eql(\"analysis\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сдача при остановленном storage",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions"
+              ]
+            },
+            "description": "Перед запуском: docker compose stop storage. После: docker compose start storage.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "aaivanova",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "samples/ok-go.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 503\", function () { pm.response.to.have.status(503); });",
+                  "pm.test(\"error.code = \\\"storage_unavailable\\\"\", function () { pm.expect(pm.response.json().error.code).to.eql(\"storage_unavailable\"); });",
+                  "pm.test(\"error.service = \\\"storage\\\"\", function () { pm.expect(pm.response.json().error.service).to.eql(\"storage\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Состояние при упавшем соседе",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Шлюз жив и отвечает 200, а в services видно, кто упал."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"status = \\\"degraded\\\"\", function () { pm.expect(pm.response.json().status).to.eql(\"degraded\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

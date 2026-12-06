@@ -1,0 +1,6 @@
+.idea/
+.vscode/
+out/
+data/
+cover.out
+*.exe
