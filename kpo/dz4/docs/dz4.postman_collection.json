@@ -1,0 +1,352 @@
+{
+  "info": {
+    "name": "ВышМаркет",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5002"
+    },
+    {
+      "key": "userId",
+      "value": "42"
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Создать счёт",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.balance).to.eql(0);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Пополнить на 300 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts/deposit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 300\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.balance).to.eql(300);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Создать заказ на 600 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/orders",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"description\": \"Худи\",\n  \"amount\": 600\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.status).to.eql(\"NEW\"); pm.expect(data.id).to.be.a(\"string\"); pm.expect(data.amount).to.eql(600); pm.collectionVariables.set(\"orderId\", data.id);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Узнать статус и причину отказа",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  const tries = Number(pm.variables.get(\"pollCount\") || 0);",
+              "  if (data.status === \"NEW\" && tries < 120) {",
+              "    pm.variables.set(\"pollCount\", tries + 1);",
+              "    pm.execution.setNextRequest(pm.info.requestName);",
+              "    setTimeout(() => {}, 500);",
+              "  } else {",
+              "    pm.variables.set(\"pollCount\", 0);",
+              "    if (data.status !== \"CANCELLED\") pm.execution.setNextRequest(null);",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.status).to.eql(\"CANCELLED\"); pm.expect(data.failure_reason).to.eql(\"INSUFFICIENT_FUNDS\");",
+              "  });",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Пополнить ещё на 300 ₽",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts/deposit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 300\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.balance).to.eql(600);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Повторить оплату",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/retry-payment"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "if (pm.response.code !== 202) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.status).to.eql(\"NEW\");",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Проверить конечный статус",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  const tries = Number(pm.variables.get(\"pollCount\") || 0);",
+              "  if (data.status === \"NEW\" && tries < 120) {",
+              "    pm.variables.set(\"pollCount\", tries + 1);",
+              "    pm.execution.setNextRequest(pm.info.requestName);",
+              "    setTimeout(() => {}, 500);",
+              "  } else {",
+              "    pm.variables.set(\"pollCount\", 0);",
+              "    if (data.status !== \"FINISHED\") pm.execution.setNextRequest(null);",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.status).to.eql(\"FINISHED\");",
+              "  });",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Посмотреть свои заказы",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/orders"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.some(o => o.id === pm.collectionVariables.get(\"orderId\") && o.status === \"FINISHED\")).to.eql(true);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Проверить баланс",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-User-Id",
+            "value": "{{userId}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts/balance"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) {",
+              "  pm.execution.setNextRequest(null);",
+              "} else {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Результат операции\", () => {",
+              "    pm.expect(data.balance).to.eql(0);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
